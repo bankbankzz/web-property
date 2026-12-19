@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>หลังบ้าน · จัดการทรัพย์</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+:root{--ink:#12263A;--ground:#EEF1F4;--muted:#4A5A6A;--line:#DCE2E8;--brass:#8A5F1A;--bad:#A3271F;--ok:#2F5D50;
+  --hotel:#1F4E6B;--land:#2F5D50;--commercial:#4A4F63}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:'Noto Sans Thai',system-ui,sans-serif;font-size:16px}
+h1,h2,h3{font-family:'Prompt',sans-serif;font-weight:600;margin:0}
+header{background:var(--ink);color:#fff;position:sticky;top:0;z-index:1000}
+header .in{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+header h1{font-size:18px}
+header a,header button{color:#fff;font-size:14px;background:none;border:1px solid #fff;border-radius:4px;padding:8px 12px;text-decoration:none;cursor:pointer;font-family:inherit}
+main{max-width:760px;margin:0 auto;padding:16px}
+.panel{background:#fff;border-radius:10px;padding:18px;margin-bottom:16px}
+label{display:block;font-size:14px;font-weight:500;margin:14px 0 6px}
+label small{font-weight:400;color:var(--muted)}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #B7C1CC;border-radius:6px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+input[readonly]{background:var(--ground)}
+.row2{display:flex;gap:12px;flex-wrap:wrap}.row2>div{flex:1 1 200px}
+button{font-family:inherit}
+.btn{cursor:pointer;font-size:15px;font-weight:500;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--ink);background:#fff;color:var(--ink)}
+.btn.primary{background:var(--ink);color:#fff}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .th{width:72px;height:48px;border-radius:6px;flex:none;background-size:cover;background-position:center}
+.th.hotel{background-color:var(--hotel)}.th.land{background-color:var(--land)}.th.commercial{background-color:var(--commercial)}
+.item .t{flex:1;min-width:0}
+.item .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .t span{font-size:13px;color:var(--muted)}
+.fact{display:flex;gap:8px;margin-bottom:8px}
+.fact input{flex:1;min-width:0}
+.fact button{flex:none;width:44px}
+.preview{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--line);display:block}
+#pickmap{height:300px;border-radius:8px;margin-top:6px}
+.hint{font-size:13px;color:var(--muted);line-height:1.6;margin:6px 0 0}
+.warn{background:#FFF6E5;border:1px solid #E8C98A;color:#5C3D17;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.6}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:92vw;z-index:2000;padding:12px 18px;border-radius:8px;color:#fff;font-size:15px;display:none;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#msg.ok{background:var(--ok);display:block}#msg.bad{background:var(--bad);display:block}#msg.info{background:var(--ink);display:block}
+details{margin-top:12px}summary{cursor:pointer;color:var(--brass);font-weight:500}
+ol{padding-left:20px;line-height:1.8;font-size:14px}
+.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;background:var(--brass);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>หลังบ้าน · จัดการทรัพย์</h1><div id="hdr"></div></div></header>
+<main id="app"></main>
+<div id="msg" role="status" aria-live="polite"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+/* repo ที่เก็บข้อมูล: อ่านจากที่อยู่เว็บ (ชื่อผู้ใช้.github.io/ชื่อrepo) ถ้าไม่ใช่ GitHub Pages ใช้ค่าด้านล่าง */
+const FALLBACK = { owner: "bankbankzz", repo: "web-property" };
+const BRANCH = "main";
+const DATA = "data/properties.json", SETTINGS_FILE = "data/settings.json";
+const TYPES = { hotel: ["โรงแรม / รีสอร์ท", "A"], land: ["ที่ดิน", "B"], commercial: ["อาคารพาณิชย์", "C"] };
+const FACT_TEMPLATE = {
+  hotel: [["ขนาดที่ดิน", ""], ["จำนวนห้องพัก", ""], ["ใบอนุญาตโรงแรม", "มี"], ["เอกสารสิทธิ์", "โฉนด"]],
+  land: [["ขนาดที่ดิน", ""], ["หน้ากว้างติดถนน", ""], ["สาธารณูปโภค", ""], ["เอกสารสิทธิ์", "โฉนด"]],
+  commercial: [["จำนวนคูหา", ""], ["ความสูง", ""], ["พื้นที่ใช้สอยรวม", ""], ["เอกสารสิทธิ์", "โฉนด"]]
+};
+
+const REPO = (() => {
+  const h = location.hostname;
+  if (h.endsWith(".github.io")) {
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    return { owner: h.split(".")[0], repo: seg && !seg.endsWith(".html") ? seg : h };
+  }
+  return FALLBACK;
+})();
+
+let token = sessionStorage.getItem("gh_token") || localStorage.getItem("gh_token") || "";
+let ITEMS = [], SHA = null, SETTINGS = {}, SETTINGS_SHA = null;
+
+const $ = id => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  kids.flat().forEach(c => c !== "" && c != null && e.append(c));
+  return e;
+}
+let msgTimer;
+function say(text, kind = "info", ms = 4000) {
+  const m = $("msg"); m.className = kind; m.textContent = text;
+  clearTimeout(msgTimer); if (ms) msgTimer = setTimeout(() => { m.className = ""; }, ms);
+}
+const b64 = s => { const b = new TextEncoder().encode(s); let bin = ""; for (const x of b) bin += String.fromCharCode(x); return btoa(bin); };
+const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+
+async function gh(method, path, body) {
+  const r = await fetch(`https://api.github.com/repos/${REPO.owner}/${REPO.repo}${path}`, {
+    method, cache: "no-store",
+    headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+      ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error((data && data.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return data;
+}
+async function getFile(path) {
+  try { const d = await gh("GET", `/contents/${path}?ref=${BRANCH}`); return { sha: d.sha, text: unb64(d.content) }; }
+  catch (e) { if (e.status === 404) return { sha: null, text: null }; throw e; }
+}
+async function putFile(path, base64, sha, message) {
+  const d = await gh("PUT", `/contents/${path}`, { message, content: base64, branch: BRANCH, ...(sha ? { sha } : {}) });
+  return d.content.sha;
+}
+async function deleteFile(path, message) {
+  const f = await gh("GET", `/contents/${path}?ref=${BRANCH}`);
+  await gh("DELETE", `/contents/${path}`, { message, sha: f.sha, branch: BRANCH });
+}
+function errText(e) {
+  if (e.status === 401) return "รหัสเข้าใช้ (token) ไม่ถูกต้องหรือหมดอายุ";
+  if (e.status === 403) return "token นี้ไม่มีสิทธิ์แก้ไข repo (ต้องตั้ง Contents: Read and write)";
+  if (e.status === 404) return "ไม่พบ repo หรือ token ไม่ได้รับสิทธิ์ repo นี้";
+  if (e.status === 409 || e.status === 422) return "ข้อมูลถูกแก้จากที่อื่นระหว่างนี้ กด \"โหลดใหม่\" แล้วลองอีกครั้ง";
+  return "เกิดข้อผิดพลาด: " + e.message;
+}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+function viewLogin(errorText) {
+  $("hdr").replaceChildren(el("a", { href: "./" }, "ดูหน้าเว็บ"));
+  const tok = el("input", { id: "tok", type: "password", autocomplete: "off", placeholder: "github_pat_..." });
+  const remember = el("input", { type: "checkbox", id: "rem", style: "width:auto;margin-right:8px" });
+  $("app").replaceChildren(el("section", { class: "panel" },
+    el("h2", {}, "เข้าสู่ระบบ"),
+    el("p", { class: "hint" }, `ใส่รหัสเข้าใช้ (GitHub token) ที่มีสิทธิ์แก้ไข repo ${REPO.owner}/${REPO.repo}`),
+    errorText ? el("p", { class: "warn", role: "alert" }, errorText) : "",
+    el("label", { for: "tok" }, "รหัสเข้าใช้ (token)"), tok,
+    el("label", { for: "rem", style: "display:flex;align-items:center;font-weight:400" }, remember, "จำไว้ในเครื่องนี้ (อย่าเลือกถ้าเป็นเครื่องที่คนอื่นใช้ด้วย)"),
+    el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: async ev => {
+      token = tok.value.trim(); if (!token) return say("กรุณาใส่ token", "bad");
+      ev.target.disabled = true;
+      try {
+        const repo = await gh("GET", "");
+        if (!repo.permissions || !repo.permissions.push) throw Object.assign(new Error("no push"), { status: 403 });
+        (remember.checked ? localStorage : sessionStorage).setItem("gh_token", token);
+        await load(); viewList();
+      } catch (e) { token = ""; viewLogin(errText(e)); }
+    } }, "เข้าสู่ระบบ")),
+    el("details", {}, el("summary", {}, "วิธีสร้าง token (ทำครั้งเดียว)"),
+      el("ol", {},
+        el("li", {}, "ล็อกอิน GitHub แล้วเปิด github.com/settings/personal-access-tokens/new"),
+        el("li", {}, "ตั้งชื่อ เช่น \"แก้เว็บทรัพย์\" และวันหมดอายุ"),
+        el("li", {}, `Repository access เลือก Only select repositories แล้วเลือก ${REPO.repo}`),
+        el("li", {}, "Permissions > Repository permissions > Contents เลือก Read and write"),
+        el("li", {}, "กด Generate token แล้วคัดลอกมาวางในช่องด้านบน")),
+      el("p", { class: "hint" }, "token นี้แก้ไขได้เฉพาะไฟล์ใน repo นี้ เก็บไว้ในเครื่องคุณเท่านั้น ไม่ได้ส่งไปที่อื่นนอกจาก GitHub ถ้าทำหาย ให้ลบทิ้งในหน้าเดียวกันแล้วสร้างใหม่"))));
+}
+
+async function load() {
+  const [p, s] = await Promise.all([getFile(DATA), getFile(SETTINGS_FILE)]);
+  ITEMS = p.text ? JSON.parse(p.text) : []; SHA = p.sha;
+  SETTINGS = s.text ? JSON.parse(s.text) : { brand: "", contact: [], disclaimer: "" }; SETTINGS_SHA = s.sha;
+}
+async function saveItems(message) {
+  SHA = await putFile(DATA, b64(JSON.stringify(ITEMS, null, 2) + "\n"), SHA, message);
+}
+
+/* ---------- รายการ ---------- */
+function viewList() {
+  $("hdr").replaceChildren(
+    el("a", { href: "./", target: "_blank", rel: "noopener" }, "ดูหน้าเว็บ"), " ",
+    el("button", { type: "button", onclick: () => { sessionStorage.removeItem("gh_token"); localStorage.removeItem("gh_token"); token = ""; viewLogin(); } }, "ออกจากระบบ"));
+  window.scrollTo(0, 0);
+  $("app").replaceChildren(
+    el("section", { class: "panel" },
+      el("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap" },
+        el("h2", {}, `ทรัพย์ทั้งหมด (${ITEMS.length})`),
+        el("div", { style: "display:flex;gap:8px" },
+          el("button", { class: "btn", type: "button", onclick: async () => { try { await load(); viewList(); say("โหลดข้อมูลล่าสุดแล้ว", "ok"); } catch (e) { say(errText(e), "bad"); } } }, "โหลดใหม่"),
+          el("button", { class: "btn primary", type: "button", onclick: () => viewEdit(null) }, "+ เพิ่มทรัพย์"))),
+      ITEMS.length ? "" : el("p", { class: "hint" }, "ยังไม่มีทรัพย์ กด \"เพิ่มทรัพย์\""),
+      ...ITEMS.map((p, i) => {
+        const th = el("div", { class: "th " + p.type });
+        if (p.image) th.style.backgroundImage = `url("${p.image}")`;
+        return el("div", { class: "item" }, th,
+          el("div", { class: "t" }, el("b", {}, p.name || "(ไม่มีชื่อ)"),
+            el("span", {}, `${p.id} · ${(TYPES[p.type] || [p.type])[0]} · ${p.price_mb} ล้านบาท${typeof p.lat === "number" ? "" : " · ยังไม่ปักหมุด"}`)),
+          el("button", { class: "btn", type: "button", onclick: () => viewEdit(i) }, "แก้ไข"));
+      })),
+    el("section", { class: "panel" },
+      el("h2", {}, "ข้อมูลติดต่อบนหน้าเว็บ"),
+      el("p", { class: "hint" }, SETTINGS.brand || "-"),
+      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: viewSettings }, "แก้ชื่อและช่องทางติดต่อ"))),
+    el("p", { class: "hint" }, "บันทึกแล้วหน้าเว็บจริงจะอัปเดตภายในประมาณ 1–2 นาที"));
+}
+
+/* ---------- แก้ไข / เพิ่ม ---------- */
+function nextId(type) {
+  const pre = (TYPES[type] || ["", "X"])[1];
+  const n = ITEMS.filter(p => p.id.startsWith(pre + "-")).map(p => parseInt(p.id.slice(2), 10) || 0);
+  return pre + "-" + String((n.length ? Math.max(...n) : 0) + 1).padStart(2, "0");
+}
+function resizeImage(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => rej(new Error("อ่านไฟล์รูปไม่ได้"));
+    img.src = url;
+  });
+}
+const round2 = n => Math.round(n * 100) / 100;
+
+function viewEdit(index) {
+  const isNew = index === null;
+  const orig = isNew ? null : ITEMS[index];
+  const d = isNew
+    ? { id: nextId("hotel"), type: "hotel", name: "", location: "", price_mb: "", size: "", extra: "", image: "", blurb: "", facts: FACT_TEMPLATE.hotel.map(f => f.slice()) }
+    : JSON.parse(JSON.stringify(orig));
+  let newImage = null; // dataURL ที่ยังไม่ได้อัปโหลด
+  window.scrollTo(0, 0);
+
+  const f = {};
+  const inp = (key, attrs = {}) => (f[key] = el("input", { id: "f-" + key, value: d[key] ?? "", ...attrs }));
+  const typeSel = el("select", { id: "f-type", onchange: () => {
+    if (isNew) { f.id.value = nextId(typeSel.value); if (!factsTouched) { d.facts = FACT_TEMPLATE[typeSel.value].map(x => x.slice()); drawFacts(); } }
+  } }, ...Object.entries(TYPES).map(([k, [label]]) => el("option", { value: k }, label)));
+  typeSel.value = d.type;
+  let factsTouched = false;
+
+  const factsBox = el("div");
+  function drawFacts() {
+    factsBox.replaceChildren(...d.facts.map((pair, i) => el("div", { class: "fact" },
+      el("input", { value: pair[0], placeholder: "หัวข้อ", "aria-label": "หัวข้อที่ " + (i + 1), oninput: e => { pair[0] = e.target.value; factsTouched = true; } }),
+      el("input", { value: pair[1], placeholder: "ค่า", "aria-label": "ค่าที่ " + (i + 1), oninput: e => { pair[1] = e.target.value; factsTouched = true; } }),
+      el("button", { class: "btn", type: "button", "aria-label": "ลบแถว", onclick: () => { d.facts.splice(i, 1); factsTouched = true; drawFacts(); } }, "✕"))));
+  }
+  drawFacts();
+
+  const preview = el("img", { class: "preview", alt: "ภาพทรัพย์" });
+  const noImg = el("p", { class: "hint" }, "ยังไม่มีรูป หน้าเว็บจะแสดงเป็นพื้นสีตามประเภท");
+  function drawImg() {
+    const src = newImage || d.image;
+    preview.style.display = src ? "block" : "none"; noImg.style.display = src ? "none" : "block";
+    if (src) preview.src = src;
+  }
+  const file = el("input", { type: "file", accept: "image/*", id: "f-file", onchange: async e => {
+    const fl = e.target.files[0]; if (!fl) return;
+    try { newImage = await resizeImage(fl); drawImg(); say("เลือกรูปแล้ว กดบันทึกเพื่ออัปโหลด", "info"); } catch (er) { say(er.message, "bad"); }
+  } });
+
+  const latlngText = el("p", { class: "hint" });
+  const mapDiv = el("div", { id: "pickmap" });
+  let pickMap, pickMarker;
+  function setPin(lat, lng, pan) {
+    if (lat == null) { delete d.lat; delete d.lng; if (pickMarker) { pickMarker.remove(); pickMarker = null; } }
+    else {
+      d.lat = round2(lat); d.lng = round2(lng);
+      if (pickMap) {
+        const icon = L.divIcon({ className: "", html: '<div class="pin"></div>', iconSize: [26, 26], iconAnchor: [13, 26] });
+        if (pickMarker) pickMarker.setLatLng([d.lat, d.lng]); else pickMarker = L.marker([d.lat, d.lng], { icon }).addTo(pickMap);
+        if (pan) pickMap.setView([d.lat, d.lng], Math.max(pickMap.getZoom(), 10));
+      }
+    }
+    latlngText.textContent = typeof d.lat === "number" ? `ตำแหน่ง: ${d.lat}, ${d.lng} (ปัดเป็นทศนิยม 2 ตำแหน่ง ≈ ระยะ 1 กม.)` : "ยังไม่ได้ปักหมุด แตะบนแผนที่เพื่อปักหมุด";
+  }
+
+  const saveBtn = el("button", { class: "btn primary", type: "button", onclick: save }, "บันทึก");
+  $("hdr").replaceChildren(el("button", { type: "button", onclick: viewList }, "← กลับ"));
+  $("app").replaceChildren(el("section", { class: "panel" },
+    el("h2", {}, isNew ? "เพิ่มทรัพย์ใหม่" : "แก้ไข " + d.id),
+    el("p", { class: "warn", style: "margin-top:12px" }, "ข้อมูลในหน้านี้ใครก็เปิดดูได้ ห้ามใส่ชื่อเจ้าของ เลขโฉนด หรือที่อยู่ละเอียด"),
+    el("div", { class: "row2" },
+      el("div", {}, el("label", { for: "f-type" }, "ประเภท"), typeSel),
+      el("div", {}, el("label", { for: "f-id" }, "รหัสทรัพย์ ", el("small", {}, isNew ? "(ตั้งให้อัตโนมัติ)" : "(แก้ไม่ได้)")), inp("id", { readonly: !isNew }))),
+    el("label", { for: "f-name" }, "ชื่อทรัพย์"), inp("name", { placeholder: "เช่น โรงแรมบูทีค 42 ห้อง" }),
+    el("label", { for: "f-location" }, "ทำเล ", el("small", {}, "(ระดับอำเภอ/ถนน)")), inp("location", { placeholder: "เช่น อ.เมือง เชียงใหม่" }),
+    el("div", { class: "row2" },
+      el("div", {}, el("label", { for: "f-price_mb" }, "ราคา ", el("small", {}, "(ล้านบาท)")), inp("price_mb", { type: "number", inputmode: "decimal", step: "0.1", min: "0" })),
+      el("div", {}, el("label", { for: "f-size" }, "ขนาด"), inp("size", { placeholder: "เช่น 1-2-50 ไร่" })),
+      el("div", {}, el("label", { for: "f-extra" }, "จุดเด่นสั้นๆ"), inp("extra", { placeholder: "เช่น 42 ห้อง" }))),
+    el("label", { for: "f-blurb" }, "คำอธิบาย"), (f.blurb = el("textarea", { id: "f-blurb", value: d.blurb || "" })),
+    el("label", {}, "รายละเอียด (หัวข้อ / ค่า)"), factsBox,
+    el("button", { class: "btn", type: "button", onclick: () => { d.facts.push(["", ""]); factsTouched = true; drawFacts(); } }, "+ เพิ่มแถว"),
+    el("label", { for: "f-file" }, "รูปภาพ"), preview, noImg, file,
+    el("div", { class: "actions", style: "margin-top:8px" },
+      el("button", { class: "btn", type: "button", onclick: () => { newImage = null; d.image = ""; file.value = ""; drawImg(); } }, "เอารูปออก")),
+    el("label", {}, "ตำแหน่งบนแผนที่ ", el("small", {}, "(แตะบนแผนที่เพื่อปักหมุด)")), mapDiv, latlngText,
+    el("div", { class: "actions", style: "margin-top:8px" },
+      el("button", { class: "btn", type: "button", onclick: () => {
+        if (!navigator.geolocation) return say("เครื่องนี้ใช้ตำแหน่งไม่ได้", "bad");
+        navigator.geolocation.getCurrentPosition(p => setPin(p.coords.latitude, p.coords.longitude, true), () => say("ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง", "bad"));
+      } }, "ใช้ตำแหน่งที่ฉันอยู่ตอนนี้"),
+      el("button", { class: "btn", type: "button", onclick: () => setPin(null) }, "ลบหมุด")),
+    el("div", { class: "actions" }, saveBtn,
+      el("button", { class: "btn", type: "button", onclick: viewList }, "ยกเลิก"),
+      isNew ? "" : el("button", { class: "btn danger", type: "button", onclick: remove }, "ลบทรัพย์นี้"))));
+  drawImg();
+
+  if (window.L) {
+    pickMap = L.map(mapDiv).setView(typeof d.lat === "number" ? [d.lat, d.lng] : [13.7, 100.5], typeof d.lat === "number" ? 10 : 5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap" }).addTo(pickMap);
+    pickMap.on("click", e => setPin(e.latlng.lat, e.latlng.lng, false));
+  } else mapDiv.textContent = "โหลดแผนที่ไม่สำเร็จ";
+  setPin(typeof d.lat === "number" ? d.lat : null, d.lng, false);
+
+  async function save() {
+    d.type = typeSel.value;
+    d.id = f.id.value.trim();
+    ["name", "location", "size", "extra"].forEach(k => d[k] = f[k].value.trim());
+    d.blurb = f.blurb.value.trim();
+    d.price_mb = parseFloat(f.price_mb.value);
+    d.facts = d.facts.map(([k, v]) => [k.trim(), v.trim()]).filter(([k, v]) => k || v);
+    if (!/^[A-Za-z0-9-]+$/.test(d.id)) return say("รหัสทรัพย์ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ -", "bad");
+    if (isNew && ITEMS.some(p => p.id === d.id)) return say("รหัสนี้มีอยู่แล้ว", "bad");
+    if (!d.name) return say("กรุณาใส่ชื่อทรัพย์", "bad");
+    if (!(d.price_mb >= 0)) return say("กรุณาใส่ราคาเป็นตัวเลข", "bad");
+    saveBtn.disabled = true; say("กำลังบันทึก...", "info", 0);
+    const oldImage = orig ? orig.image : "";
+    try {
+      if (newImage) {
+        const path = `images/${d.id}-${Date.now()}.jpg`;
+        await putFile(path, newImage.split(",")[1], null, `อัปโหลดรูป ${d.id}`);
+        d.image = path; newImage = null;
+      }
+      const ordered = { id: d.id, type: d.type, name: d.name, location: d.location, price_mb: d.price_mb, size: d.size, extra: d.extra,
+        ...(typeof d.lat === "number" ? { lat: d.lat, lng: d.lng } : {}), image: d.image || "", blurb: d.blurb, facts: d.facts };
+      const backup = ITEMS.slice();
+      if (isNew) ITEMS.push(ordered); else ITEMS[index] = ordered;
+      try { await saveItems(`${isNew ? "เพิ่ม" : "แก้ไข"}ทรัพย์ ${d.id}`); }
+      catch (e) { ITEMS = backup; throw e; }
+      if (oldImage && oldImage !== ordered.image) await cleanupImage(oldImage);
+      viewList(); say("บันทึกแล้ว หน้าเว็บจะอัปเดตใน 1–2 นาที", "ok", 6000);
+    } catch (e) { saveBtn.disabled = false; say(errText(e), "bad", 8000); }
+  }
+  async function remove() {
+    if (!confirm(`ลบ "${d.name}" (${d.id}) ออกจากหน้าเว็บ?`)) return;
+    say("กำลังลบ...", "info", 0);
+    const backup = ITEMS.slice();
+    ITEMS.splice(index, 1);
+    try {
+      await saveItems(`ลบทรัพย์ ${orig.id}`);
+      if (orig.image) await cleanupImage(orig.image);
+      viewList(); say("ลบแล้ว", "ok");
+    } catch (e) { ITEMS = backup; say(errText(e), "bad", 8000); }
+  }
+}
+/* ลบรูปเก่าที่อัปโหลดไว้ ถ้าไม่มีทรัพย์ไหนใช้แล้ว (ไม่ลบภาพจำลอง mockup-*) */
+async function cleanupImage(path) {
+  if (!path.startsWith("images/") || /\/mockup-/.test(path) || ITEMS.some(p => p.image === path)) return;
+  try { await deleteFile(path, "ลบรูปที่ไม่ใช้แล้ว"); } catch (e) { /* ไม่เป็นไร */ }
+}
+
+/* ---------- ข้อมูลติดต่อ ---------- */
+function viewSettings() {
+  window.scrollTo(0, 0);
+  $("hdr").replaceChildren(el("button", { type: "button", onclick: viewList }, "← กลับ"));
+  const brand = el("input", { id: "s-brand", value: SETTINGS.brand || "" });
+  const contact = el("textarea", { id: "s-contact", value: (SETTINGS.contact || []).join("\n") });
+  const disc = el("textarea", { id: "s-disc", value: SETTINGS.disclaimer || "", style: "min-height:80px" });
+  const btn = el("button", { class: "btn primary", type: "button", onclick: async () => {
+    const next = { brand: brand.value.trim(), contact: contact.value.split("\n").map(s => s.trim()).filter(Boolean), disclaimer: disc.value.trim() };
+    btn.disabled = true; say("กำลังบันทึก...", "info", 0);
+    try {
+      SETTINGS_SHA = await putFile(SETTINGS_FILE, b64(JSON.stringify(next, null, 2) + "\n"), SETTINGS_SHA, "แก้ข้อมูลติดต่อ");
+      SETTINGS = next; viewList(); say("บันทึกแล้ว หน้าเว็บจะอัปเดตใน 1–2 นาที", "ok", 6000);
+    } catch (e) { btn.disabled = false; say(errText(e), "bad", 8000); }
+  } }, "บันทึก");
+  $("app").replaceChildren(el("section", { class: "panel" },
+    el("h2", {}, "ชื่อและช่องทางติดต่อ"),
+    el("label", { for: "s-brand" }, "ชื่อที่แสดงมุมบนซ้าย"), brand,
+    el("label", { for: "s-contact" }, "ช่องทางติดต่อ ", el("small", {}, "(บรรทัดละ 1 รายการ)")), contact,
+    el("label", { for: "s-disc" }, "หมายเหตุท้ายหน้า"), disc,
+    el("div", { class: "actions" }, btn, el("button", { class: "btn", type: "button", onclick: viewList }, "ยกเลิก"))));
+}
+
+/* ---------- เริ่ม ---------- */
+(async () => {
+  if (!token) return viewLogin();
+  try { say("กำลังโหลด...", "info", 0); await load(); say("โหลดแล้ว", "ok", 1500); viewList(); }
+  catch (e) { sessionStorage.removeItem("gh_token"); localStorage.removeItem("gh_token"); token = ""; viewLogin(errText(e)); }
+})();
+</script>
+</body>
+</html>

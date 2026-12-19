@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <style>
 :root{
   --ink:#12263A; --ground:#EEF1F4; --card:#fff; --muted:#3B4A5A; --line:#DCE2E8;
@@ -67,6 +68,21 @@ footer .t{font-family:'Prompt',sans-serif;font-weight:600;font-size:18px;margin-
 footer .c{font-size:15px;line-height:1.8}
 footer a{color:#fff}
 .empty{padding:40px 0;color:var(--muted)}
+.mapbox{background:#fff;border-radius:10px;padding:16px;margin:8px 0}
+.mapbox h2{margin:0 0 4px;font-size:20px;font-weight:600}
+.mapbox p{margin:0 0 12px;font-size:13px;color:#4A5A6A}
+#map{height:380px;border-radius:8px;background:#DCE2E8}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.pin.hotel{background:var(--hotel)} .pin.land{background:var(--land)} .pin.commercial{background:var(--commercial)}
+.pin.on{background:var(--brass)}
+.leaflet-popup-content{font-family:'Noto Sans Thai',sans-serif;font-size:14px;line-height:1.5}
+.leaflet-popup-content b{font-family:'Prompt',sans-serif;font-weight:500}
+.popbtn{margin-top:6px;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:4px;border:1px solid var(--ink);background:var(--ink);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:#4A5A6A;margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.detail .photo{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin-bottom:16px;background:var(--line)}
+.maplink{display:inline-block;margin-top:8px;font-size:14px}
+.tag{font-size:12px;opacity:.85}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -93,6 +109,12 @@ footer a{color:#fff}
   </section>
 
   <div class="chips" id="chips" role="group" aria-label="กรองตามประเภททรัพย์"></div>
+  <section class="mapbox" aria-label="แผนที่ภาพรวม">
+    <h2>แผนที่ภาพรวม</h2>
+    <p>หมุดแสดงตำแหน่งโดยประมาณระดับอำเภอ แตะหมุดเพื่อดูรายละเอียด</p>
+    <div id="map"></div>
+    <div class="legend"><span><i style="background:var(--hotel)"></i>โรงแรม / รีสอร์ท</span><span><i style="background:var(--land)"></i>ที่ดิน</span><span><i style="background:var(--commercial)"></i>อาคารพาณิชย์</span><span><i style="background:var(--brass)"></i>กำลังดู</span></div>
+  </section>
   <section class="grid" id="grid" aria-label="รายการทรัพย์"></section>
   <section class="detail" id="detail" aria-live="polite"></section>
 </main>
@@ -107,14 +129,14 @@ footer a{color:#fff}
   </div>
 </footer>
 
+<script src="vendor/leaflet/leaflet.js"></script>
 <script>
-/* ===== ตั้งค่าที่ต้องแก้ (ชื่อ / ช่องทางติดต่อ) ===== */
-const SETTINGS = {
+/* ค่าเริ่มต้น ใช้เมื่อโหลด data/settings.json ไม่ได้ (แก้ชื่อ/ช่องทางติดต่อที่ data/settings.json หรือหน้า admin.html) */
+let SETTINGS = {
   brand: "[ชื่อบริษัท / ชื่อเจ้าของ]",
   contact: ["[ชื่อผู้ประสานงาน]", "โทร [เบอร์โทร]", "LINE [LINE ID]"],
   disclaimer: "ราคาและรายละเอียดเป็นข้อมูล ณ วันที่เผยแพร่ ควรยืนยันกับเจ้าของทรัพย์ก่อนตัดสินใจ"
 };
-/* ===================================================== */
 
 const TYPE_LABEL = { hotel: "โรงแรม / รีสอร์ท", land: "ที่ดิน", commercial: "อาคารพาณิชย์" };
 const FILTERS = [["all", "ทั้งหมด"], ["hotel", "โรงแรม / รีสอร์ท"], ["land", "ที่ดิน"], ["commercial", "อาคารพาณิชย์"]];
@@ -131,6 +153,35 @@ function el(tag, attrs, ...kids) {
   }
   kids.forEach(c => e.append(c));
   return e;
+}
+
+let map = null, markers = null;
+function initMap() {
+  if (!window.L) { $("map").textContent = "โหลดแผนที่ไม่สำเร็จ"; return; }
+  map = L.map("map", { scrollWheelZoom: false }).setView([13.7, 100.5], 5);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+  markers = L.layerGroup().addTo(map);
+}
+function select(id) {
+  selected = id; render();
+  $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderMap(list) {
+  if (!map) return;
+  markers.clearLayers();
+  const pts = [];
+  list.filter(p => typeof p.lat === "number" && typeof p.lng === "number").forEach(p => {
+    const icon = L.divIcon({ className: "", html: `<div class="pin ${p.type}${p.id === selected ? " on" : ""}"></div>`,
+      iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] });
+    const pop = el("div", {}, el("b", {}, p.name), el("br"), p.location, el("br"), fmt(p.price_mb) + " ล้านบาท", el("br"),
+      el("button", { class: "popbtn", type: "button", onclick: () => select(p.id) }, "ดูรายละเอียด"));
+    L.marker([p.lat, p.lng], { icon, title: p.name, zIndexOffset: p.id === selected ? 1000 : 0 }).bindPopup(pop).addTo(markers);
+    pts.push([p.lat, p.lng]);
+  });
+  if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 12 });
+  else if (pts.length === 1) map.setView(pts[0], 10);
 }
 
 function render() {
@@ -154,7 +205,8 @@ function render() {
   list.forEach(p => {
     const on = p.id === selected;
     const thumb = el("div", { class: "thumb " + p.type },
-      el("div", { class: "row" }, el("span", {}, TYPE_LABEL[p.type] || p.type), el("span", {}, p.id)));
+      el("div", { class: "row" }, el("span", {}, TYPE_LABEL[p.type] || p.type), el("span", {}, p.id)),
+      isMockup(p.image) ? el("div", { class: "row" }, el("span", { class: "tag" }, "ภาพจำลอง")) : "");
     if (p.image) thumb.style.backgroundImage = `url("${p.image}")`;
     grid.append(el("article", { class: "card" + (on ? " on" : "") },
       thumb,
@@ -165,27 +217,43 @@ function render() {
         el("div", { class: "foot" },
           el("div", { class: "price" }, fmt(p.price_mb) + " ล้านบาท"),
           el("button", { class: "view", type: "button",
-            onclick: () => { selected = p.id; render(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); } },
+            onclick: () => select(p.id) },
             on ? "กำลังดู" : "ดูรายละเอียด")))));
   });
+
+  const fresh = renderedFilter !== filter; renderedFilter = filter;
+  if (fresh) renderMap(list); else refreshPins(list);
 
   const s = ALL.find(p => p.id === selected) || ALL[0];
   const d = $("detail"); d.replaceChildren();
   if (!s) return;
   d.append(
     el("div", {},
+      s.image ? el("img", { class: "photo", src: s.image, alt: (isMockup(s.image) ? "ภาพจำลอง " : "ภาพ ") + s.name }) : "",
       el("div", { class: "eyebrow" }, "รายละเอียดทรัพย์ที่เลือก · " + s.id),
       el("h2", {}, s.name),
       el("div", { class: "loc" }, s.location),
       el("p", { class: "blurb" }, s.blurb),
       el("div", { class: "big" }, fmt(s.price_mb) + " ล้านบาท"),
-      el("div", { class: "note" }, "ราคาเสนอขาย ต่อรองได้ตามเงื่อนไข")),
+      el("div", { class: "note" }, "ราคาเสนอขาย ต่อรองได้ตามเงื่อนไข"),
+      typeof s.lat === "number" ? el("a", { class: "maplink", target: "_blank", rel: "noopener",
+        href: `https://www.google.com/maps?q=${s.lat},${s.lng}` }, "ดูตำแหน่งโดยประมาณใน Google Maps") : ""),
     el("div", {},
       ...s.facts.map(([k, v]) => el("div", { class: "fact" }, el("span", {}, k), el("span", {}, v))),
       el("a", { class: "cta", href: "#contact" }, "ขอข้อมูลเพิ่มและนัดชมทรัพย์")));
 }
 
+let renderedFilter = null;
+const isMockup = src => /(^|\/)mockup-/.test(src || "");
+function refreshPins(list) { if (!map) return;
+  const c = map.getCenter(), z = map.getZoom(); renderMap(list); map.setView(c, z, { animate: false }); }
+
 async function init() {
+  try {
+    const r = await fetch("data/settings.json", { cache: "no-cache" });
+    if (r.ok) SETTINGS = Object.assign(SETTINGS, await r.json());
+  } catch (e) { /* ใช้ค่าเริ่มต้น */ }
+  initMap();
   $("brand").textContent = SETTINGS.brand;
   $("disclaimer").textContent = SETTINGS.disclaimer;
   SETTINGS.contact.forEach(t => { $("contact-lines").append(el("div", {}, t)); });
