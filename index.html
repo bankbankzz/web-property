@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ทรัพย์สินพร้อมเสนอขาย</title>
+<meta name="description" content="รวมโรงแรม ที่ดิน และอาคารพาณิชย์พร้อมเสนอขาย ดูรายละเอียดและติดต่อนัดชมทรัพย์">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+:root{
+  --ink:#12263A; --ground:#EEF1F4; --card:#fff; --muted:#3B4A5A; --line:#DCE2E8;
+  --brass:#8A5F1A; --hotel:#1F4E6B; --land:#2F5D50; --commercial:#4A4F63;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:'Noto Sans Thai',system-ui,sans-serif}
+h1,h2,.display{font-family:'Prompt',sans-serif}
+a{color:var(--brass)}
+button{font-family:inherit}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+header{background:var(--ink);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:16px}
+.brand{font-family:'Prompt',sans-serif;font-weight:600;font-size:20px}
+.btn-line{color:#fff;text-decoration:none;font-size:14px;border:1px solid #fff;padding:10px 18px;border-radius:4px}
+.hero{padding-top:40px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end;justify-content:space-between}
+.hero-text{flex:1 1 420px}
+h1{margin:0 0 8px;font-weight:600;font-size:clamp(30px,5vw,44px);line-height:1.2;text-wrap:balance}
+.hero p{margin:0;font-size:16px;line-height:1.7;color:var(--muted);max-width:560px}
+.stats{display:flex;flex-wrap:wrap;gap:12px}
+.stat{background:var(--card);border-radius:8px;padding:14px 20px;min-width:120px}
+.stat small{display:block;font-size:13px;color:#4A5A6A}
+.stat b{font-family:'Prompt',sans-serif;font-weight:600;font-size:28px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 8px}
+.chip{cursor:pointer;font-size:15px;padding:10px 18px;min-height:44px;border-radius:22px;border:1px solid #B7C1CC;background:#fff;color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.grid{display:flex;flex-wrap:wrap;gap:20px;padding:16px 0}
+.card{flex:1 1 340px;min-width:0;background:var(--card);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;border:2px solid transparent}
+.card.on{border-color:var(--brass)}
+.thumb{height:150px;padding:14px 18px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;background-size:cover;background-position:center}
+.thumb.hotel{background-color:var(--hotel)} .thumb.land{background-color:var(--land)} .thumb.commercial{background-color:var(--commercial)}
+.thumb .row{display:flex;justify-content:space-between;font-size:13px}
+.thumb .row span{background:rgba(18,38,58,.55);padding:2px 8px;border-radius:4px}
+.body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.name{font-family:'Prompt',sans-serif;font-weight:500;font-size:18px;line-height:1.35}
+.loc,.meta{font-size:14px;color:var(--muted)}
+.meta{display:flex;gap:16px}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:8px}
+.price{font-family:'Prompt',sans-serif;font-weight:600;font-size:20px}
+.view{cursor:pointer;font-size:14px;font-weight:500;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--ink);background:#fff;color:var(--ink)}
+.card.on .view{background:var(--ink);color:#fff}
+.detail{background:#fff;border-radius:10px;padding:28px;display:flex;flex-wrap:wrap;gap:32px;margin:16px 0 32px;scroll-margin-top:16px}
+.detail>div{flex:1 1 360px;min-width:0}
+.eyebrow{font-size:13px;color:var(--brass);font-weight:600;margin-bottom:12px}
+.detail h2{margin:0 0 12px;font-weight:600;font-size:28px;line-height:1.3;text-wrap:balance}
+.detail .blurb{font-size:15px;line-height:1.75;color:#2B3B4C;margin:12px 0}
+.detail .big{font-family:'Prompt',sans-serif;font-weight:600;font-size:32px;margin-top:4px}
+.detail .note{font-size:13px;color:#4A5A6A}
+.fact{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.fact span:first-child{color:#4A5A6A}
+.fact span:last-child{font-weight:500;text-align:right}
+.cta{display:inline-block;margin-top:20px;background:var(--ink);color:#fff;text-decoration:none;font-size:15px;font-weight:500;padding:13px 24px;border-radius:4px}
+footer{background:var(--ink);color:#fff}
+footer .wrap{padding-top:28px;padding-bottom:28px;display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between}
+footer .t{font-family:'Prompt',sans-serif;font-weight:600;font-size:18px;margin-bottom:6px}
+footer .c{font-size:15px;line-height:1.8}
+footer a{color:#fff}
+.empty{padding:40px 0;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand" id="brand"></div>
+    <a class="btn-line" href="#contact">ติดต่อสอบถาม</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-text">
+      <h1>ทรัพย์สินพร้อมเสนอขาย</h1>
+      <p>โรงแรม ที่ดิน และอาคารพาณิชย์ ดูข้อมูลสำคัญของแต่ละแห่งได้ในหน้าเดียว แล้วนัดชมทรัพย์ได้ทันที</p>
+    </div>
+    <div class="stats" aria-live="polite">
+      <div class="stat"><small>ที่แสดงอยู่</small><b id="s-count">-</b></div>
+      <div class="stat"><small>มูลค่ารวม (ล้านบาท)</small><b id="s-total">-</b></div>
+      <div class="stat"><small>ช่วงราคา (ล้านบาท)</small><b id="s-range">-</b></div>
+    </div>
+  </section>
+
+  <div class="chips" id="chips" role="group" aria-label="กรองตามประเภททรัพย์"></div>
+  <section class="grid" id="grid" aria-label="รายการทรัพย์"></section>
+  <section class="detail" id="detail" aria-live="polite"></section>
+</main>
+
+<footer id="contact">
+  <div class="wrap">
+    <div>
+      <div class="t">ติดต่อสอบถาม</div>
+      <div class="c" id="contact-lines"></div>
+    </div>
+    <div class="c" style="max-width:460px;font-size:13px;color:#C9D3DD" id="disclaimer"></div>
+  </div>
+</footer>
+
+<script>
+/* ===== ตั้งค่าที่ต้องแก้ (ชื่อ / ช่องทางติดต่อ) ===== */
+const SETTINGS = {
+  brand: "[ชื่อบริษัท / ชื่อเจ้าของ]",
+  contact: ["[ชื่อผู้ประสานงาน]", "โทร [เบอร์โทร]", "LINE [LINE ID]"],
+  disclaimer: "ราคาและรายละเอียดเป็นข้อมูล ณ วันที่เผยแพร่ ควรยืนยันกับเจ้าของทรัพย์ก่อนตัดสินใจ"
+};
+/* ===================================================== */
+
+const TYPE_LABEL = { hotel: "โรงแรม / รีสอร์ท", land: "ที่ดิน", commercial: "อาคารพาณิชย์" };
+const FILTERS = [["all", "ทั้งหมด"], ["hotel", "โรงแรม / รีสอร์ท"], ["land", "ที่ดิน"], ["commercial", "อาคารพาณิชย์"]];
+let ALL = [], filter = "all", selected = null;
+
+const $ = id => document.getElementById(id);
+const fmt = n => (Math.round(n * 10) / 10).toLocaleString("th-TH");
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    if (k === "class") e.className = attrs[k];
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  }
+  kids.forEach(c => e.append(c));
+  return e;
+}
+
+function render() {
+  const list = ALL.filter(p => filter === "all" || p.type === filter);
+  const sum = list.reduce((a, p) => a + p.price_mb, 0);
+  $("s-count").textContent = list.length;
+  $("s-total").textContent = list.length ? fmt(sum) : "-";
+  $("s-range").textContent = list.length
+    ? fmt(Math.min(...list.map(p => p.price_mb))) + " – " + fmt(Math.max(...list.map(p => p.price_mb)))
+    : "-";
+
+  const chips = $("chips"); chips.replaceChildren();
+  FILTERS.forEach(([k, label]) => {
+    const n = k === "all" ? ALL.length : ALL.filter(p => p.type === k).length;
+    chips.append(el("button", { class: "chip", type: "button", "aria-pressed": String(filter === k),
+      onclick: () => { filter = k; render(); } }, `${label} (${n})`));
+  });
+
+  const grid = $("grid"); grid.replaceChildren();
+  if (!list.length) grid.append(el("div", { class: "empty" }, "ยังไม่มีทรัพย์ในหมวดนี้"));
+  list.forEach(p => {
+    const on = p.id === selected;
+    const thumb = el("div", { class: "thumb " + p.type },
+      el("div", { class: "row" }, el("span", {}, TYPE_LABEL[p.type] || p.type), el("span", {}, p.id)));
+    if (p.image) thumb.style.backgroundImage = `url("${p.image}")`;
+    grid.append(el("article", { class: "card" + (on ? " on" : "") },
+      thumb,
+      el("div", { class: "body" },
+        el("div", { class: "name" }, p.name),
+        el("div", { class: "loc" }, p.location),
+        el("div", { class: "meta" }, el("span", {}, p.size), el("span", {}, p.extra)),
+        el("div", { class: "foot" },
+          el("div", { class: "price" }, fmt(p.price_mb) + " ล้านบาท"),
+          el("button", { class: "view", type: "button",
+            onclick: () => { selected = p.id; render(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); } },
+            on ? "กำลังดู" : "ดูรายละเอียด")))));
+  });
+
+  const s = ALL.find(p => p.id === selected) || ALL[0];
+  const d = $("detail"); d.replaceChildren();
+  if (!s) return;
+  d.append(
+    el("div", {},
+      el("div", { class: "eyebrow" }, "รายละเอียดทรัพย์ที่เลือก · " + s.id),
+      el("h2", {}, s.name),
+      el("div", { class: "loc" }, s.location),
+      el("p", { class: "blurb" }, s.blurb),
+      el("div", { class: "big" }, fmt(s.price_mb) + " ล้านบาท"),
+      el("div", { class: "note" }, "ราคาเสนอขาย ต่อรองได้ตามเงื่อนไข")),
+    el("div", {},
+      ...s.facts.map(([k, v]) => el("div", { class: "fact" }, el("span", {}, k), el("span", {}, v))),
+      el("a", { class: "cta", href: "#contact" }, "ขอข้อมูลเพิ่มและนัดชมทรัพย์")));
+}
+
+async function init() {
+  $("brand").textContent = SETTINGS.brand;
+  $("disclaimer").textContent = SETTINGS.disclaimer;
+  SETTINGS.contact.forEach(t => { $("contact-lines").append(el("div", {}, t)); });
+  try {
+    const r = await fetch("data/properties.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    ALL = await r.json();
+    selected = ALL[0] && ALL[0].id;
+    render();
+  } catch (e) {
+    $("grid").replaceChildren(el("div", { class: "empty" },
+      "โหลดข้อมูลไม่สำเร็จ ถ้าเปิดไฟล์จากเครื่องโดยตรง ให้เปิดผ่านเว็บเซิร์ฟเวอร์หรืออัปโหลดขึ้นโฮสต์ก่อน"));
+  }
+}
+init();
+</script>
+</body>
+</html>
