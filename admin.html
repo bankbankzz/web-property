@@ -136,35 +136,145 @@ function errText(e) {
   return "เกิดข้อผิดพลาด: " + e.message;
 }
 
+/* ---------- รหัสผ่าน: token ถูกเข้ารหัสด้วยรหัสผ่านของแต่ละคน เก็บใน data/admin-users.json ---------- */
+const USERS_FILE = "data/admin-users.json", ITER = 600000, MIN_PW = 10;
+let USERS = null, USERS_SHA = null;
+const enc = s => new TextEncoder().encode(s);
+const toB64 = buf => { let s = ""; for (const x of new Uint8Array(buf)) s += String.fromCharCode(x); return btoa(s); };
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const normName = n => n.trim().toLowerCase();
+async function pwKey(pw, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", enc(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function sealToken(name, pw, tok) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await pwKey(pw, salt, ITER);
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(normName(name)) }, key, enc(tok));
+  return { name: name.trim(), iter: ITER, salt: toB64(salt), iv: toB64(iv), data: toB64(data) };
+}
+async function openToken(u, pw) {
+  const key = await pwKey(pw, fromB64(u.salt), u.iter || ITER);
+  const out = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(u.iv), additionalData: enc(normName(u.name)) }, key, fromB64(u.data));
+  return new TextDecoder().decode(out);
+}
+async function fetchUsersPublic() {
+  try { const r = await fetch(USERS_FILE + "?t=" + Date.now(), { cache: "no-store" }); return r.ok ? (await r.json()).users || [] : []; }
+  catch (e) { return []; }
+}
+
 /* ---------- เข้าสู่ระบบ ---------- */
-function viewLogin(errorText) {
+async function startWithToken(tok, remember) {
+  token = tok;
+  const repo = await gh("GET", "");
+  if (!repo.permissions || !repo.permissions.push) throw Object.assign(new Error("no push"), { status: 403 });
+  sessionStorage.removeItem("gh_token"); localStorage.removeItem("gh_token");
+  (remember ? localStorage : sessionStorage).setItem("gh_token", token);
+  await load(); viewList();
+}
+async function viewLogin(errorText) {
   $("hdr").replaceChildren(el("a", { href: "./" }, "ดูหน้าเว็บ"));
-  const tok = el("input", { id: "tok", type: "password", autocomplete: "off", placeholder: "github_pat_..." });
+  const users = await fetchUsersPublic();
   const remember = el("input", { type: "checkbox", id: "rem", style: "width:auto;margin-right:8px" });
-  $("app").replaceChildren(el("section", { class: "panel" },
-    el("h2", {}, "เข้าสู่ระบบ"),
-    el("p", { class: "hint" }, `ใส่รหัสเข้าใช้ (GitHub token) ที่มีสิทธิ์แก้ไข repo ${REPO.owner}/${REPO.repo}`),
-    errorText ? el("p", { class: "warn", role: "alert" }, errorText) : "",
-    el("label", { for: "tok" }, "รหัสเข้าใช้ (token)"), tok,
-    el("label", { for: "rem", style: "display:flex;align-items:center;font-weight:400" }, remember, "จำไว้ในเครื่องนี้ (อย่าเลือกถ้าเป็นเครื่องที่คนอื่นใช้ด้วย)"),
-    el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: async ev => {
-      token = tok.value.trim(); if (!token) return say("กรุณาใส่ token", "bad");
-      ev.target.disabled = true;
-      try {
-        const repo = await gh("GET", "");
-        if (!repo.permissions || !repo.permissions.push) throw Object.assign(new Error("no push"), { status: 403 });
-        (remember.checked ? localStorage : sessionStorage).setItem("gh_token", token);
-        await load(); viewList();
-      } catch (e) { token = ""; viewLogin(errText(e)); }
-    } }, "เข้าสู่ระบบ")),
+  const rememberLabel = el("label", { for: "rem", style: "display:flex;align-items:center;font-weight:400" }, remember, "จำการเข้าสู่ระบบไว้ในเครื่องนี้ (อย่าเลือกถ้าเป็นเครื่องที่คนอื่นใช้ด้วย)");
+  const err = errorText ? el("p", { class: "warn", role: "alert" }, errorText) : "";
+
+  const tok = el("input", { id: "tok", type: "password", autocomplete: "off", placeholder: "github_pat_..." });
+  const tokBtn = el("button", { class: "btn" + (users.length ? "" : " primary"), type: "button", onclick: async () => {
+    if (!tok.value.trim()) return say("กรุณาใส่ token", "bad");
+    tokBtn.disabled = true;
+    try { await startWithToken(tok.value.trim(), remember.checked); if (!users.length) viewUsers(true); }
+    catch (e) { token = ""; viewLogin(errText(e)); }
+  } }, "เข้าด้วย token");
+  const tokenPart = [
+    el("p", { class: "hint" }, users.length ? "สำหรับผู้ดูแล ใช้ตอนตั้งค่าผู้ใช้หรือเปลี่ยน token" : "ยังไม่มีผู้ใช้ ตั้งค่าครั้งแรก: เข้าด้วย GitHub token แล้วระบบจะให้สร้างชื่อผู้ใช้และรหัสผ่าน"),
+    el("label", { for: "tok" }, "GitHub token"), tok,
+    el("div", { class: "actions" }, tokBtn),
     el("details", {}, el("summary", {}, "วิธีสร้าง token (ทำครั้งเดียว)"),
       el("ol", {},
         el("li", {}, "ล็อกอิน GitHub แล้วเปิด github.com/settings/personal-access-tokens/new"),
-        el("li", {}, "ตั้งชื่อ เช่น \"แก้เว็บทรัพย์\" และวันหมดอายุ"),
+        el("li", {}, "ตั้งชื่อ เช่น \"แก้เว็บทรัพย์\" และวันหมดอายุ (เช่น 1 ปี)"),
         el("li", {}, `Repository access เลือก Only select repositories แล้วเลือก ${REPO.repo}`),
         el("li", {}, "Permissions > Repository permissions > Contents เลือก Read and write"),
         el("li", {}, "กด Generate token แล้วคัดลอกมาวางในช่องด้านบน")),
-      el("p", { class: "hint" }, "token นี้แก้ไขได้เฉพาะไฟล์ใน repo นี้ เก็บไว้ในเครื่องคุณเท่านั้น ไม่ได้ส่งไปที่อื่นนอกจาก GitHub ถ้าทำหาย ให้ลบทิ้งในหน้าเดียวกันแล้วสร้างใหม่"))));
+      el("p", { class: "hint" }, "เมื่อ token หมดอายุ ให้สร้างใหม่ เข้าด้วย token ใหม่ แล้วตั้งรหัสผ่านให้ผู้ใช้ทุกคนใหม่"))];
+
+  if (!users.length) {
+    $("app").replaceChildren(el("section", { class: "panel" }, el("h2", {}, "ตั้งค่าครั้งแรก"), err, ...tokenPart, rememberLabel));
+    return;
+  }
+  const name = el("input", { id: "u-name", autocomplete: "username", autocapitalize: "none" });
+  const pw = el("input", { id: "u-pw", type: "password", autocomplete: "current-password" });
+  const loginBtn = el("button", { class: "btn primary", type: "submit" }, "เข้าสู่ระบบ");
+  const form = el("form", { onsubmit: async ev => {
+    ev.preventDefault();
+    const u = users.find(x => normName(x.name) === normName(name.value));
+    loginBtn.disabled = true; say("กำลังตรวจสอบ...", "info", 0);
+    let tk;
+    try { if (!u) throw 0; tk = await openToken(u, pw.value); }
+    catch (e) { loginBtn.disabled = false; return say("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", "bad"); }
+    try { await startWithToken(tk, remember.checked); say("เข้าสู่ระบบแล้ว", "ok", 1500); }
+    catch (e) {
+      token = "";
+      viewLogin(e.status === 401 ? "รหัสผ่านถูกต้อง แต่ token ที่เก็บไว้หมดอายุหรือถูกยกเลิกแล้ว ให้ผู้ดูแลเข้าด้วย token ใหม่แล้วตั้งรหัสผ่านใหม่" : errText(e));
+    }
+  } },
+    el("label", { for: "u-name" }, "ชื่อผู้ใช้"), name,
+    el("label", { for: "u-pw" }, "รหัสผ่าน"), pw, rememberLabel,
+    el("div", { class: "actions" }, loginBtn));
+  $("app").replaceChildren(el("section", { class: "panel" }, el("h2", {}, "เข้าสู่ระบบ"), err, form,
+    el("details", {}, el("summary", {}, "เข้าด้วย GitHub token (ผู้ดูแล)"), ...tokenPart)));
+}
+
+/* ---------- ผู้ใช้หลังบ้าน ---------- */
+async function loadUsers() {
+  const f = await getFile(USERS_FILE);
+  USERS = f.text ? (JSON.parse(f.text).users || []) : []; USERS_SHA = f.sha;
+}
+async function saveUsers(message) {
+  USERS_SHA = await putFile(USERS_FILE, b64(JSON.stringify({ users: USERS }, null, 2) + "\n"), USERS_SHA, message);
+}
+async function viewUsers(firstTime) {
+  window.scrollTo(0, 0);
+  $("hdr").replaceChildren(el("button", { type: "button", onclick: viewList }, "← กลับ"));
+  try { await loadUsers(); } catch (e) { return say(errText(e), "bad", 8000); }
+  const name = el("input", { id: "n-name", autocomplete: "off", autocapitalize: "none" });
+  const pw = el("input", { id: "n-pw", type: "password", autocomplete: "new-password" });
+  const pw2 = el("input", { id: "n-pw2", type: "password", autocomplete: "new-password" });
+  const addBtn = el("button", { class: "btn primary", type: "button", onclick: async () => {
+    const n = name.value.trim();
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(n)) return say("ชื่อผู้ใช้ใช้ตัวอักษรอังกฤษ ตัวเลข . _ - ยาว 3–32 ตัว", "bad");
+    if (pw.value.length < MIN_PW) return say(`รหัสผ่านต้องยาวอย่างน้อย ${MIN_PW} ตัว`, "bad");
+    if (pw.value !== pw2.value) return say("รหัสผ่านสองช่องไม่ตรงกัน", "bad");
+    const exists = USERS.findIndex(u => normName(u.name) === normName(n));
+    if (exists >= 0 && !confirm(`มีผู้ใช้ "${n}" อยู่แล้ว ต้องการตั้งรหัสผ่านใหม่ให้หรือไม่?`)) return;
+    addBtn.disabled = true; say("กำลังบันทึก...", "info", 0);
+    const backup = USERS.slice();
+    try {
+      const entry = await sealToken(n, pw.value, token);
+      if (exists >= 0) USERS[exists] = entry; else USERS.push(entry);
+      await saveUsers(`${exists >= 0 ? "ตั้งรหัสผ่านใหม่" : "เพิ่มผู้ใช้"} ${n}`);
+      say(`บันทึกผู้ใช้ ${n} แล้ว ใช้เข้าสู่ระบบได้ในประมาณ 1–2 นาที`, "ok", 7000); viewUsers();
+    } catch (e) { USERS = backup; addBtn.disabled = false; say(errText(e), "bad", 8000); }
+  } }, "บันทึกผู้ใช้");
+  $("app").replaceChildren(
+    el("section", { class: "panel" },
+      el("h2", {}, firstTime ? "สร้างผู้ใช้คนแรก" : "ผู้ใช้หลังบ้าน"),
+      el("p", { class: "hint" }, "ผู้ใช้แต่ละคนเข้าหลังบ้านด้วยชื่อผู้ใช้และรหัสผ่านของตัวเอง โดยไม่ต้องรู้ token ใส่ชื่อเดิมเพื่อตั้งรหัสผ่านใหม่"),
+      ...(USERS.length ? USERS.map((u, i) => el("div", { class: "item" },
+        el("div", { class: "t" }, el("b", {}, u.name)),
+        el("button", { class: "btn danger", type: "button", onclick: async () => {
+          if (!confirm(`ลบผู้ใช้ "${u.name}"?`)) return;
+          const backup = USERS.slice(); USERS.splice(i, 1);
+          try { await saveUsers(`ลบผู้ใช้ ${u.name}`); say("ลบแล้ว", "ok"); viewUsers(); }
+          catch (e) { USERS = backup; say(errText(e), "bad", 8000); }
+        } }, "ลบ"))) : [el("p", { class: "hint" }, "ยังไม่มีผู้ใช้")])),
+    el("section", { class: "panel" },
+      el("h3", {}, "เพิ่มผู้ใช้ / ตั้งรหัสผ่านใหม่"),
+      el("label", { for: "n-name" }, "ชื่อผู้ใช้ ", el("small", {}, "(อังกฤษ/ตัวเลข)")), name,
+      el("label", { for: "n-pw" }, "รหัสผ่าน ", el("small", {}, `(อย่างน้อย ${MIN_PW} ตัว ยิ่งยาวยิ่งปลอดภัย)`)), pw,
+      el("label", { for: "n-pw2" }, "ยืนยันรหัสผ่าน"), pw2,
+      el("div", { class: "actions" }, addBtn, el("button", { class: "btn", type: "button", onclick: viewList }, firstTime ? "ข้ามไปก่อน" : "กลับ"))));
 }
 
 async function load() {
@@ -202,6 +312,10 @@ function viewList() {
       el("h2", {}, "ข้อมูลติดต่อบนหน้าเว็บ"),
       el("p", { class: "hint" }, SETTINGS.brand || "-"),
       el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: viewSettings }, "แก้ชื่อและช่องทางติดต่อ"))),
+    el("section", { class: "panel" },
+      el("h2", {}, "ผู้ใช้หลังบ้าน"),
+      el("p", { class: "hint" }, "เพิ่มชื่อผู้ใช้และรหัสผ่านให้คนที่ต้องเข้ามาแก้ข้อมูล"),
+      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: () => viewUsers() }, "จัดการผู้ใช้"))),
     el("p", { class: "hint" }, "บันทึกแล้วหน้าเว็บจริงจะอัปเดตภายในประมาณ 1–2 นาที"));
 }
 
