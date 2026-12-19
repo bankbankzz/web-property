@@ -41,7 +41,13 @@ button{font-family:inherit}
 .fact{display:flex;gap:8px;margin-bottom:8px}
 .fact input{flex:1;min-width:0}
 .fact button{flex:none;width:44px}
-.preview{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--line);display:block}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.gallery figure{margin:0;background:var(--ground);border-radius:8px;overflow:hidden;position:relative}
+.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.gallery figcaption{display:flex;gap:6px;padding:6px}
+.gallery figcaption .btn{min-height:36px;padding:0 10px;font-size:13px;flex:1}
+.gallery .cover{position:absolute;top:6px;left:6px;background:var(--brass);color:#fff;font-size:12px;padding:2px 8px;border-radius:999px}
+.gallery .new{position:absolute;top:6px;right:6px;background:var(--ok);color:#fff;font-size:12px;padding:2px 8px;border-radius:999px}
 #pickmap{height:300px;border-radius:8px;margin-top:6px}
 .hint{font-size:13px;color:var(--muted);line-height:1.6;margin:6px 0 0}
 .warn{background:#FFF6E5;border:1px solid #E8C98A;color:#5C3D17;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.6}
@@ -311,7 +317,7 @@ function viewList() {
     el("section", { class: "panel" },
       el("h2", {}, "ข้อมูลติดต่อบนหน้าเว็บ"),
       el("p", { class: "hint" }, SETTINGS.brand || "-"),
-      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: viewSettings }, "แก้ชื่อและช่องทางติดต่อ"))),
+      el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: viewSettings }, "แก้ชื่อแบรนด์และช่องทางติดต่อ"))),
     el("section", { class: "panel" },
       el("h2", {}, "ผู้ใช้หลังบ้าน"),
       el("p", { class: "hint" }, "เพิ่มชื่อผู้ใช้และรหัสผ่านให้คนที่ต้องเข้ามาแก้ข้อมูล"),
@@ -346,7 +352,8 @@ function viewEdit(index) {
   const d = isNew
     ? { id: nextId("hotel"), type: "hotel", name: "", location: "", price_mb: "", size: "", extra: "", image: "", blurb: "", facts: FACT_TEMPLATE.hotel.map(f => f.slice()) }
     : JSON.parse(JSON.stringify(orig));
-  let newImage = null; // dataURL ที่ยังไม่ได้อัปโหลด
+  /* รูปทั้งหมด: { src } รูปที่อยู่ใน repo แล้ว หรือ { src: dataURL, pending: true } รูปใหม่ที่ยังไม่อัปโหลด */
+  let gallery = (Array.isArray(d.images) && d.images.length ? d.images : (d.image ? [d.image] : [])).map(src => ({ src }));
   window.scrollTo(0, 0);
 
   const f = {};
@@ -366,16 +373,22 @@ function viewEdit(index) {
   }
   drawFacts();
 
-  const preview = el("img", { class: "preview", alt: "ภาพทรัพย์" });
-  const noImg = el("p", { class: "hint" }, "ยังไม่มีรูป หน้าเว็บจะแสดงเป็นพื้นสีตามประเภท");
+  const galBox = el("div", { class: "gallery" });
   function drawImg() {
-    const src = newImage || d.image;
-    preview.style.display = src ? "block" : "none"; noImg.style.display = src ? "none" : "block";
-    if (src) preview.src = src;
+    galBox.replaceChildren(...gallery.map((g, k) => el("figure", {},
+      el("img", { src: g.src, alt: "รูปที่ " + (k + 1) }),
+      k === 0 ? el("span", { class: "cover" }, "รูปปก") : "",
+      g.pending ? el("span", { class: "new" }, "ใหม่") : "",
+      el("figcaption", {},
+        k ? el("button", { class: "btn", type: "button", onclick: () => { gallery.unshift(gallery.splice(k, 1)[0]); drawImg(); } }, "ตั้งเป็นปก") : "",
+        el("button", { class: "btn danger", type: "button", "aria-label": "ลบรูปที่ " + (k + 1), onclick: () => { gallery.splice(k, 1); drawImg(); } }, "ลบ")))));
+    if (!gallery.length) galBox.append(el("p", { class: "hint", style: "grid-column:1/-1" }, "ยังไม่มีรูป หน้าเว็บจะแสดงเป็นพื้นสีตามประเภท"));
   }
-  const file = el("input", { type: "file", accept: "image/*", id: "f-file", onchange: async e => {
-    const fl = e.target.files[0]; if (!fl) return;
-    try { newImage = await resizeImage(fl); drawImg(); say("เลือกรูปแล้ว กดบันทึกเพื่ออัปโหลด", "info"); } catch (er) { say(er.message, "bad"); }
+  const file = el("input", { type: "file", accept: "image/*", multiple: true, id: "f-file", onchange: async e => {
+    const files = [...e.target.files]; if (!files.length) return;
+    say(`กำลังเตรียมรูป ${files.length} รูป...`, "info", 0);
+    for (const fl of files) { try { gallery.push({ src: await resizeImage(fl), pending: true }); } catch (er) { say(er.message, "bad"); } }
+    file.value = ""; drawImg(); say("เพิ่มรูปแล้ว กดบันทึกเพื่ออัปโหลด", "info");
   } });
 
   const latlngText = el("p", { class: "hint" });
@@ -411,9 +424,8 @@ function viewEdit(index) {
     el("label", { for: "f-blurb" }, "คำอธิบาย"), (f.blurb = el("textarea", { id: "f-blurb", value: d.blurb || "" })),
     el("label", {}, "รายละเอียด (หัวข้อ / ค่า)"), factsBox,
     el("button", { class: "btn", type: "button", onclick: () => { d.facts.push(["", ""]); factsTouched = true; drawFacts(); } }, "+ เพิ่มแถว"),
-    el("label", { for: "f-file" }, "รูปภาพ"), preview, noImg, file,
-    el("div", { class: "actions", style: "margin-top:8px" },
-      el("button", { class: "btn", type: "button", onclick: () => { newImage = null; d.image = ""; file.value = ""; drawImg(); } }, "เอารูปออก")),
+    el("label", { for: "f-file" }, "รูปภาพ ", el("small", {}, "(เลือกได้หลายรูป รูปแรกคือรูปปก)")), galBox, file,
+    el("p", { class: "hint" }, "แนะนำ 6–15 รูป: ด้านหน้า ทางเข้า ห้องตัวอย่าง วิวจากทรัพย์ และถนนหน้าทรัพย์ ระบบย่อขนาดรูปให้อัตโนมัติ"),
     el("label", {}, "ตำแหน่งบนแผนที่ ", el("small", {}, "(แตะบนแผนที่เพื่อปักหมุด)")), mapDiv, latlngText,
     el("div", { class: "actions", style: "margin-top:8px" },
       el("button", { class: "btn", type: "button", onclick: () => {
@@ -445,20 +457,24 @@ function viewEdit(index) {
     if (!d.name) return say("กรุณาใส่ชื่อทรัพย์", "bad");
     if (!(d.price_mb >= 0)) return say("กรุณาใส่ราคาเป็นตัวเลข", "bad");
     saveBtn.disabled = true; say("กำลังบันทึก...", "info", 0);
-    const oldImage = orig ? orig.image : "";
+    const oldImages = orig ? (Array.isArray(orig.images) && orig.images.length ? orig.images : (orig.image ? [orig.image] : [])) : [];
     try {
-      if (newImage) {
-        const path = `images/${d.id}-${Date.now()}.jpg`;
-        await putFile(path, newImage.split(",")[1], null, `อัปโหลดรูป ${d.id}`);
-        d.image = path; newImage = null;
+      const pending = gallery.filter(g => g.pending);
+      for (let k = 0; k < pending.length; k++) {
+        say(`กำลังอัปโหลดรูป ${k + 1}/${pending.length}...`, "info", 0);
+        const path = `images/${d.id}-${Date.now()}-${k + 1}.jpg`;
+        await putFile(path, pending[k].src.split(",")[1], null, `อัปโหลดรูป ${d.id}`);
+        pending[k].src = path; pending[k].pending = false;
       }
+      say("กำลังบันทึกข้อมูล...", "info", 0);
+      const imgs = gallery.map(g => g.src);
       const ordered = { id: d.id, type: d.type, name: d.name, location: d.location, price_mb: d.price_mb, size: d.size, extra: d.extra,
-        ...(typeof d.lat === "number" ? { lat: d.lat, lng: d.lng } : {}), image: d.image || "", blurb: d.blurb, facts: d.facts };
+        ...(typeof d.lat === "number" ? { lat: d.lat, lng: d.lng } : {}), image: imgs[0] || "", images: imgs, blurb: d.blurb, facts: d.facts };
       const backup = ITEMS.slice();
       if (isNew) ITEMS.push(ordered); else ITEMS[index] = ordered;
       try { await saveItems(`${isNew ? "เพิ่ม" : "แก้ไข"}ทรัพย์ ${d.id}`); }
       catch (e) { ITEMS = backup; throw e; }
-      if (oldImage && oldImage !== ordered.image) await cleanupImage(oldImage);
+      for (const old of oldImages) if (!imgs.includes(old)) await cleanupImage(old);
       viewList(); say("บันทึกแล้ว หน้าเว็บจะอัปเดตใน 1–2 นาที", "ok", 6000);
     } catch (e) { saveBtn.disabled = false; say(errText(e), "bad", 8000); }
   }
@@ -469,14 +485,14 @@ function viewEdit(index) {
     ITEMS.splice(index, 1);
     try {
       await saveItems(`ลบทรัพย์ ${orig.id}`);
-      if (orig.image) await cleanupImage(orig.image);
+      for (const old of (Array.isArray(orig.images) && orig.images.length ? orig.images : (orig.image ? [orig.image] : []))) await cleanupImage(old);
       viewList(); say("ลบแล้ว", "ok");
     } catch (e) { ITEMS = backup; say(errText(e), "bad", 8000); }
   }
 }
 /* ลบรูปเก่าที่อัปโหลดไว้ ถ้าไม่มีทรัพย์ไหนใช้แล้ว (ไม่ลบภาพจำลอง mockup-*) */
 async function cleanupImage(path) {
-  if (!path.startsWith("images/") || /\/mockup-/.test(path) || ITEMS.some(p => p.image === path)) return;
+  if (!path.startsWith("images/") || /\/mockup-/.test(path) || ITEMS.some(p => p.image === path || (p.images || []).includes(path))) return;
   try { await deleteFile(path, "ลบรูปที่ไม่ใช้แล้ว"); } catch (e) { /* ไม่เป็นไร */ }
 }
 
@@ -484,11 +500,27 @@ async function cleanupImage(path) {
 function viewSettings() {
   window.scrollTo(0, 0);
   $("hdr").replaceChildren(el("button", { type: "button", onclick: viewList }, "← กลับ"));
-  const brand = el("input", { id: "s-brand", value: SETTINGS.brand || "" });
-  const contact = el("textarea", { id: "s-contact", value: (SETTINGS.contact || []).join("\n") });
+  const F = [
+    ["brand", "ชื่อแบรนด์ (มุมบนซ้าย)", "เช่น Bank Estate"],
+    ["tagline", "คำโปรยใต้ชื่อ", "เช่น นายหน้าโรงแรม ที่ดิน และอาคารพาณิชย์"],
+    ["phone", "เบอร์โทร", "เช่น 081-234-5678", "tel"],
+    ["line_id", "LINE ID", "LINE OA ให้ขึ้นต้นด้วย @ เช่น @bankestate"],
+    ["facebook_url", "ลิงก์ Facebook Page", "https://facebook.com/...", "url"],
+    ["email", "อีเมล", "", "email"],
+    ["hero_title", "หัวข้อใหญ่หน้าแรก (เว้นว่างได้)", "ทรัพย์คัดพิเศษ สำหรับนักลงทุน"],
+    ["hero_sub", "ข้อความใต้หัวข้อ (เว้นว่างได้)", ""]
+  ];
+  const inputs = {};
+  const fields = F.map(([k, label, ph, type]) => [el("label", { for: "s-" + k }, label),
+    (inputs[k] = el("input", { id: "s-" + k, type: type || "text", value: SETTINGS[k] || "", placeholder: ph || "" }))]);
+  const contact = el("textarea", { id: "s-contact", value: (SETTINGS.contact || []).join("\n"), style: "min-height:80px" });
   const disc = el("textarea", { id: "s-disc", value: SETTINGS.disclaimer || "", style: "min-height:80px" });
   const btn = el("button", { class: "btn primary", type: "button", onclick: async () => {
-    const next = { brand: brand.value.trim(), contact: contact.value.split("\n").map(s => s.trim()).filter(Boolean), disclaimer: disc.value.trim() };
+    const next = Object.assign({}, SETTINGS);
+    F.forEach(([k]) => next[k] = inputs[k].value.trim());
+    next.contact = contact.value.split("\n").map(s => s.trim()).filter(Boolean);
+    next.disclaimer = disc.value.trim();
+    if (next.facebook_url && !/^https?:\/\//.test(next.facebook_url)) return say("ลิงก์ Facebook ต้องขึ้นต้นด้วย https://", "bad");
     btn.disabled = true; say("กำลังบันทึก...", "info", 0);
     try {
       SETTINGS_SHA = await putFile(SETTINGS_FILE, b64(JSON.stringify(next, null, 2) + "\n"), SETTINGS_SHA, "แก้ข้อมูลติดต่อ");
@@ -496,9 +528,10 @@ function viewSettings() {
     } catch (e) { btn.disabled = false; say(errText(e), "bad", 8000); }
   } }, "บันทึก");
   $("app").replaceChildren(el("section", { class: "panel" },
-    el("h2", {}, "ชื่อและช่องทางติดต่อ"),
-    el("label", { for: "s-brand" }, "ชื่อที่แสดงมุมบนซ้าย"), brand,
-    el("label", { for: "s-contact" }, "ช่องทางติดต่อ ", el("small", {}, "(บรรทัดละ 1 รายการ)")), contact,
+    el("h2", {}, "ชื่อแบรนด์และช่องทางติดต่อ"),
+    el("p", { class: "hint" }, "ใส่ LINE หรือเบอร์โทรแล้ว ปุ่ม \"แชท LINE\" และ \"โทร\" จะขึ้นบนหน้าเว็บอัตโนมัติ"),
+    ...fields.flat(),
+    el("label", { for: "s-contact" }, "ข้อความติดต่อเพิ่มเติม ", el("small", {}, "(บรรทัดละ 1 รายการ เว้นว่างได้)")), contact,
     el("label", { for: "s-disc" }, "หมายเหตุท้ายหน้า"), disc,
     el("div", { class: "actions" }, btn, el("button", { class: "btn", type: "button", onclick: viewList }, "ยกเลิก"))));
 }
